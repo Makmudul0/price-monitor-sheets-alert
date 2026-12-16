@@ -1,12 +1,7 @@
-"""Price / listing monitor demo.
+# Price monitor.
+# Checks a few product pages, compares with last saved price,
+# and logs only the changes. Run it from cron / Task Scheduler.
 
-Checks a list of public product pages, compares the current price with
-the last saved value in prices.json, appends changes to changes.csv and
-prints an alert line (swap print_alert for Telegram/email in production).
-
-For client work this runs on a schedule (cron / n8n) and writes to
-Google Sheets instead of CSV.
-"""
 import csv
 import json
 import os
@@ -16,57 +11,62 @@ from datetime import datetime, timezone
 import requests
 from bs4 import BeautifulSoup
 
-HEADERS = {"User-Agent": "Mozilla/5.0 (compatible; PriceMonitor/1.0)"}
-STATE_FILE = "prices.json"
-LOG_FILE = "changes.csv"
+HEADERS = {"User-Agent": "Mozilla/5.0"}
 
-# Demo targets: public practice catalogue pages.
+# add your own urls here
 TARGETS = [
-    {"name": "Demo Book A", "url": "https://books.toscrape.com/catalogue/a-light-in-the-attic_1000/index.html"},
-    {"name": "Demo Book B", "url": "https://books.toscrape.com/catalogue/tipping-the-velvet_999/index.html"},
+    {"name": "A Light in the Attic", "url": "https://books.toscrape.com/catalogue/a-light-in-the-attic_1000/index.html"},
+    {"name": "Tipping the Velvet", "url": "https://books.toscrape.com/catalogue/tipping-the-velvet_999/index.html"},
 ]
 
 
-def fetch_price(url):
-    response = requests.get(url, headers=HEADERS, timeout=20)
-    response.raise_for_status()
-    response.encoding = 'utf-8'
-    soup = BeautifulSoup(response.text, "html.parser")
-    text = soup.select_one(".price_color").get_text(strip=True)
+def get_price(url):
+    r = requests.get(url, headers=HEADERS, timeout=20)
+    r.raise_for_status()
+    r.encoding = "utf-8"
+
+    soup = BeautifulSoup(r.text, "html.parser")
+    text = soup.select_one(".price_color").text.strip()
     return float(re.sub(r"[^0-9.]", "", text))
 
 
-def print_alert(name, old, new, url):
-    print(f"ALERT: {name} changed {old} -> {new} ({url})")
+def alert(name, old, new, url):
+    # TODO: send telegram / email from here
+    print(f"price changed: {name} {old} -> {new}  {url}")
 
 
 def main():
-    state = {}
-    if os.path.exists(STATE_FILE):
-        with open(STATE_FILE, encoding="utf-8") as f:
-            state = json.load(f)
+    old_prices = {}
+    if os.path.exists("prices.json"):
+        with open("prices.json", encoding="utf-8") as f:
+            old_prices = json.load(f)
 
-    now = datetime.now(timezone.utc).isoformat()
     changes = []
-    for target in TARGETS:
-        price = fetch_price(target["url"])
-        old = state.get(target["url"])
-        if old is not None and old != price:
-            changes.append([now, target["name"], old, price, target["url"]])
-            print_alert(target["name"], old, price, target["url"])
-        state[target["url"]] = price
+    for item in TARGETS:
+        price = get_price(item["url"])
+        old = old_prices.get(item["url"])
 
-    with open(STATE_FILE, "w", encoding="utf-8") as f:
-        json.dump(state, f, indent=2)
+        if old is not None and old != price:
+            changes.append([
+                datetime.now(timezone.utc).isoformat(),
+                item["name"], old, price, item["url"],
+            ])
+            alert(item["name"], old, price, item["url"])
+
+        old_prices[item["url"]] = price
+
+    with open("prices.json", "w", encoding="utf-8") as f:
+        json.dump(old_prices, f, indent=2)
 
     if changes:
-        new_file = not os.path.exists(LOG_FILE)
-        with open(LOG_FILE, "a", newline="", encoding="utf-8") as f:
+        new_file = not os.path.exists("changes.csv")
+        with open("changes.csv", "a", newline="", encoding="utf-8") as f:
             writer = csv.writer(f)
             if new_file:
                 writer.writerow(["checked_at_utc", "name", "old_price", "new_price", "url"])
             writer.writerows(changes)
-    print(f"Checked {len(TARGETS)} targets, {len(changes)} change(s).")
+
+    print("checked", len(TARGETS), "items,", len(changes), "changed")
 
 
 if __name__ == "__main__":

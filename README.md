@@ -1,24 +1,16 @@
-# Price Monitor with Change Alerts
+# price-monitor-sheets-alert
 
-Scheduled monitoring for public product/listing pages: check prices,
-compare with the last saved value, log only the changes, and alert.
+Small script to watch product prices.
 
-## What it shows
-- Change detection against saved state (`prices.json`)
-- Append-only change log (`changes.csv`) — easy to swap for Google Sheets
-- Alert hook ready for Telegram or email
-- Polite requests with timeouts and a clear user-agent
+- saves last price in `prices.json`
+- if price changes, adds a row to `changes.csv` and prints an alert
+- run it daily/weekly with cron, or from n8n
 
-## Run it
 ```bash
 pip install -r requirements.txt
 python monitor.py
 ```
-Run it again after a price changes to see the alert and log entry.
-Schedule with cron, Task Scheduler, or n8n for daily/weekly checks.
 
-## For client work
-Competitor price tracking, new-listing alerts, stock/status monitoring,
-Google Sheets/Airtable delivery, Telegram/email notifications.
-
-Public data only. No login, paywall or CAPTCHA bypass.
+Change `TARGETS` in `monitor.py` for your own links.
+The `alert()` function is where I plug in Telegram/email when needed.
+For Google Sheets, swap the CSV writing part with gspread.
